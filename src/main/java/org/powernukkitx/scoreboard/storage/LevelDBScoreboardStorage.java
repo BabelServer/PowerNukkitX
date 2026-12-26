@@ -111,7 +111,9 @@ public final class LevelDBScoreboardStorage implements IScoreboardStorage {
                             throw new IllegalStateException("Scoreboard score references missing identity " + scoreboardId);
                         }
 
-                        scoreboard.addLine(new ScoreboardLine(scoreboard, scorer, scoreTag.getInt("Score"), scoreboardId));
+                        long score = scoreTag.containsInt("Score") ? scoreTag.getInt("Score") : scoreTag.getLong("Score");
+
+                        scoreboard.addLine(new ScoreboardLine(scoreboard, scorer, score, scoreboardId));
                     }
                 }
 
@@ -233,7 +235,7 @@ public final class LevelDBScoreboardStorage implements IScoreboardStorage {
                 }
 
                 scores.add(new CompoundTag()
-                        .putInt("Score", line.getScore())
+                        .putLong("Score", line.getScore())
                         .putLong("ScoreboardId", scoreboardId));
             }
 
