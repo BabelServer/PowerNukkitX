@@ -139,7 +139,16 @@ public abstract class EntityPhysical extends EntityCreature implements EntityAsy
     public boolean entityBaseTick(int tickDiff) {
         boolean hasUpdate = super.entityBaseTick(tickDiff);
         //handle human entity freeze
-        boolean freezing = isFrozenByEffect() || this.getTickCachedCollisionBlocks().stream().anyMatch(block -> block.getId() == Block.POWDER_SNOW);
+        boolean freezing = isFrozenByEffect();
+        if (!freezing) {
+            List<Block> tickCachedCollisionBlocks = this.getTickCachedCollisionBlocks();
+            for (int i = 0, size = tickCachedCollisionBlocks.size(); i < size; i++) {
+                if (Block.POWDER_SNOW.equals(tickCachedCollisionBlocks.get(i).getId())) {
+                    freezing = true;
+                    break;
+                }
+            }
+        }
         if (this.getFreezingTicks() < 140 && freezing) {
             this.addFreezingTicks(1);
             EntityFreezeEvent event = new EntityFreezeEvent(this);
@@ -499,7 +508,7 @@ public abstract class EntityPhysical extends EntityCreature implements EntityAsy
 
         RideableComponent.InputType type = getInputControlType();
         if (type == null) {
-            log.warn("Entity {} ({}) received rider input but has no RideableComponent.InputType defined.", this.getId(), this.getIdentifier());
+            log.warn("Entity {} ({}) received rider input but has no RideableComponent.InputType defined.", this.runtimeId(), this.getIdentifier());
             return false;
         }
 
