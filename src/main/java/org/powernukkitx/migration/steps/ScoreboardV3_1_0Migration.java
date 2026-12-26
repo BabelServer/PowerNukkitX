@@ -154,7 +154,9 @@ public final class ScoreboardV3_1_0Migration implements MigrationStep<Scoreboard
                                 SCOREBOARD_ERROR
                         );
 
-                        if (!(line.get("score") instanceof Number scoreNumber)) {
+                        long score = line.get("score") instanceof Number scoreNumber ? scoreNumber.intValue() : Long.parseLong(line.get("score").toString());
+
+                        if (!(line.get("score") instanceof Number || line.get("score") instanceof String)) {
                             throw new IOException("Legacy scoreboard line in " + objectiveName + " is missing score");
                         }
 
@@ -213,7 +215,7 @@ public final class ScoreboardV3_1_0Migration implements MigrationStep<Scoreboard
                         }
 
                         scores.add(new CompoundTag()
-                                .putInt("Score", scoreNumber.intValue())
+                                .putLong("Score", score)
                                 .putLong("ScoreboardId", scoreboardId));
                         addedScores++;
                     }
