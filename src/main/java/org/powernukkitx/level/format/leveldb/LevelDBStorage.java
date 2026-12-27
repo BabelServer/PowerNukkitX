@@ -246,38 +246,44 @@ public final class LevelDBStorage {
     }
 
     public void writeChunk(IChunk chunk) throws IOException {
-        if (chunk.getGenerationState() != ChunkGenerationState.COMPLETE) return;
+        synchronized (chunk) {
+            if (chunk.getGenerationState() != ChunkGenerationState.COMPLETE) return;
+            if (chunk instanceof Chunk concreteChunk
+                    && (concreteChunk.isDiscarded() || !concreteChunk.isInitiated())) {
+                return;
+            }
 
-        LevelChunkMetaData persistedMetaData = null;
-        BiomeState biomeState = chunk.getBiomeState();
-        long biomeStateVersion = biomeState.hasStorageChanges() ? biomeState.getStorageChangeVersion() : -1;
+            LevelChunkMetaData persistedMetaData = null;
+            BiomeState biomeState = chunk.getBiomeState();
+            long biomeStateVersion = biomeState.hasStorageChanges() ? biomeState.getStorageChangeVersion() : -1;
 
-        var scheduled = chunk.getBlockUpdateScheduler();
-        long scheduledTickVersion = scheduled.hasStorageChanges() ? scheduled.getStorageChangeVersion() : -1;
+            var scheduled = chunk.getBlockUpdateScheduler();
+            long scheduledTickVersion = scheduled.hasStorageChanges() ? scheduled.getStorageChangeVersion() : -1;
 
-        var random = chunk.getRandomBlockUpdateScheduler();
-        long randomTickVersion = random.hasStorageChanges() ? random.getStorageChangeVersion() : -1;
+            var random = chunk.getRandomBlockUpdateScheduler();
+            long randomTickVersion = random.hasStorageChanges() ? random.getStorageChangeVersion() : -1;
 
-        try (WriteBatch writeBatch = createBatch()) {
-            LevelDBChunkSerializer.INSTANCE.serialize(writeBatch, chunk);
-            writePendingActorDeletions(writeBatch);
-            writeChunkActorData(writeBatch, chunk);
-            persistedMetaData = prepareChunkMetaData(writeBatch, chunk);
-            writeLevelChunkMetaDataDictionary(writeBatch);
-            writeBatch(writeBatch);
-        }
+            try (WriteBatch writeBatch = createBatch()) {
+                LevelDBChunkSerializer.INSTANCE.serialize(writeBatch, chunk);
+                writePendingActorDeletions(writeBatch);
+                writeChunkActorData(writeBatch, chunk);
+                persistedMetaData = prepareChunkMetaData(writeBatch, chunk);
+                writeLevelChunkMetaDataDictionary(writeBatch);
+                writeBatch(writeBatch);
+            }
 
-        if (biomeStateVersion >= 0) {
-            biomeState.markStorageSaved(biomeStateVersion);
-        }
-        if (scheduledTickVersion >= 0) {
-            scheduled.markStorageSaved(scheduledTickVersion);
-        }
-        if (randomTickVersion >= 0) {
-            random.markStorageSaved(randomTickVersion);
-        }
-        if (persistedMetaData != null) {
-            chunk.setLevelChunkMetaData(persistedMetaData);
+            if (biomeStateVersion >= 0) {
+                biomeState.markStorageSaved(biomeStateVersion);
+            }
+            if (scheduledTickVersion >= 0) {
+                scheduled.markStorageSaved(scheduledTickVersion);
+            }
+            if (randomTickVersion >= 0) {
+                random.markStorageSaved(randomTickVersion);
+            }
+            if (persistedMetaData != null) {
+                chunk.setLevelChunkMetaData(persistedMetaData);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package org.powernukkitx.blockentity;
 
+import org.powernukkitx.block.BlockHangingSign;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.nbt.tag.CompoundTag;
 
@@ -16,6 +17,11 @@ public class BlockEntityHangingSign extends BlockEntitySign {
 
     public boolean hasName() {
         return nbt.contains("CustomName");
+    }
+
+    @Override
+    public boolean isBlockEntityValid() {
+        return getBlock() instanceof BlockHangingSign;
     }
 
     @Override

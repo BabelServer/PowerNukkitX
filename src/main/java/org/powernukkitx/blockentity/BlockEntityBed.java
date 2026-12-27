@@ -1,6 +1,7 @@
 package org.powernukkitx.blockentity;
 
-import org.powernukkitx.block.BlockID;
+import org.powernukkitx.block.Block;
+import org.powernukkitx.block.BlockBed;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.DyeColor;
@@ -29,7 +30,8 @@ public class BlockEntityBed extends BlockEntitySpawnable {
 
     @Override
     public boolean isBlockEntityValid() {
-        return this.level.getBlockIdAt(this.getFloorX(), this.getFloorY(), this.getFloorZ()) == BlockID.BED;
+        Block block = getBlock();
+        return block instanceof BlockBed;
     }
 
     @Override

@@ -31,6 +31,8 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.PooledByteBufAllocator;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Handles client subchunk requests and serializes the requested chunk data.
@@ -95,6 +97,7 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
 
         final boolean cacheEnabled = cacheTransfer != null;
         responsePacket.setCacheEnabled(cacheEnabled);
+        final List<BlockEntitySpawnable> blockEntities = new ArrayList<>();
 
         try {
             for (Vector3i offsetPos : packet.getSubChunkPosOffsetList()) {
@@ -132,10 +135,13 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
                 }
 
                 responsePacket.getSubChunkData().add(
-                        createSuccessData(chunk, section, offsetPos, subChunkPos, level, cacheTransfer));
+                        createSuccessData(chunk, section, offsetPos, subChunkPos, level, cacheTransfer, blockEntities));
             }
 
             player.sendPacketImmediately(responsePacket);
+            for (BlockEntitySpawnable blockEntity : blockEntities) {
+                blockEntity.spawnTo(player);
+            }
         } finally {
             if (cacheTransfer != null) {
                 cacheTransfer.close();
@@ -149,7 +155,8 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
             Vector3i offsetPos,
             Vector3i subChunkPos,
             Level level,
-            ClientBlobCacheManager.TransferBuilder cacheTransfer
+            ClientBlobCacheManager.TransferBuilder cacheTransfer,
+            List<BlockEntitySpawnable> blockEntities
     ) {
         final ByteBuf serializedSubChunk = PooledByteBufAllocator.DEFAULT.ioBuffer();
         boolean success = false;
@@ -175,7 +182,7 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
                 writeUncachedTerrain(section, level, cacheTransfer, data, serializedSubChunk);
             }
 
-            writeBlockEntitiesForSubChunk(chunk, subChunkPos, serializedSubChunk);
+            writeBlockEntitiesForSubChunk(chunk, subChunkPos, serializedSubChunk, blockEntities);
             data.setSerializedSubChunk(serializedSubChunk);
             data.setHeightMapData(createHeightMapData(chunk, subChunkPos.getY()));
 
@@ -235,7 +242,12 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
         return data;
     }
 
-    private void writeBlockEntitiesForSubChunk(IChunk chunk, Vector3i subChunkPos, ByteBuf buffer) {
+    private void writeBlockEntitiesForSubChunk(
+            IChunk chunk,
+            Vector3i subChunkPos,
+            ByteBuf buffer,
+            List<BlockEntitySpawnable> blockEntities
+    ) {
         try (ByteBufOutputStream stream = new ByteBufOutputStream(buffer);
                 NBTOutputStream outputStream = NbtUtils.createNetworkWriter(stream)) {
 
@@ -251,6 +263,7 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
                 if (blockEntity instanceof BlockEntityMobSpawner spawner && !spawner.hasSpawnEntityType()) continue;
 
                 outputStream.writeTag(spawnable.getSpawnCompound().toNetwork());
+                blockEntities.add(spawnable);
             }
         } catch (IOException e) {
             throw new IllegalStateException("Failed to serialize SubChunk block entities", e);

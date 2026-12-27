@@ -1311,7 +1311,7 @@ public class Chunk implements IChunk {
         this.tiles.put(blockEntity.getId(), blockEntity);
         int index = ((blockEntity.getFloorZ() & 0x0f) << 16) | ((blockEntity.getFloorX() & 0x0f) << 12) | (ensureY(blockEntity.getFloorY()) + 64);
         BlockEntity existing = this.tileList.put(index, blockEntity);
-        if (existing != null && !existing.equals(blockEntity)) {
+        if (existing != null && existing != blockEntity) {
             this.tiles.remove(existing.getId());
             existing.close();
         }
@@ -1652,7 +1652,7 @@ public class Chunk implements IChunk {
     }
 
     @Override
-    public boolean unload(boolean save, boolean safe) {
+    public synchronized boolean unload(boolean save, boolean safe) {
         LevelProvider provider = this.getProvider();
         if (provider == null) {
             return true;
@@ -1668,10 +1668,8 @@ public class Chunk implements IChunk {
             }
         }
 
-        synchronized (this) {
-            this.available = false;
-            this.discarded = true;
-        }
+        this.available = false;
+        this.discarded = true;
         releaseNetworkPayloads();
 
         for (Entity entity : new ArrayList<>(this.getEntities().values())) {

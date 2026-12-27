@@ -1,8 +1,7 @@
 package org.powernukkitx.blockentity;
 
 import org.powernukkitx.Player;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.block.BlockStandingSign;
+import org.powernukkitx.block.BlockSignBase;
 import org.powernukkitx.event.block.SignChangeEvent;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.nbt.tag.CompoundTag;
@@ -12,7 +11,6 @@ import org.powernukkitx.utils.StringUtils;
 import org.powernukkitx.utils.TextFormat;
 import org.cloudburstmc.nbt.NbtMap;
 
-import java.util.Objects;
 
 
 /**
@@ -104,8 +102,7 @@ public class BlockEntitySign extends BlockEntitySpawnable {
 
     @Override
     public boolean isBlockEntityValid() {
-        Block block = getBlock();
-        return block instanceof BlockStandingSign;
+        return getBlock() instanceof BlockSignBase;
     }
 
     public boolean setText(String... lines) {
@@ -169,8 +166,18 @@ public class BlockEntitySign extends BlockEntitySpawnable {
         if (!nbt.getString("id").equals(BlockEntity.SIGN) && !nbt.getString("id").equals(BlockEntity.HANGING_SIGN)) {
             return false;
         }
-        if (player.isOpenSignFront() == null) return false;
-        if(!nbt.containsKey(TAG_FRONT_TEXT) || !nbt.containsKey(TAG_BACK_TEXT)) {
+        boolean editor = this.getEditorEntityRuntimeId() == player.runtimeId();
+        if (player.isOpenSignFront() == null) {
+            if (editor) {
+                this.setEditorEntityRuntimeId(null);
+            }
+            return false;
+        }
+        if (!nbt.containsKey(TAG_FRONT_TEXT) || !nbt.containsKey(TAG_BACK_TEXT)) {
+            if (editor) {
+                this.setEditorEntityRuntimeId(null);
+            }
+            player.setOpenSignFront(null);
             return false;
         }
 
@@ -183,7 +190,7 @@ public class BlockEntitySign extends BlockEntitySpawnable {
 
         SignChangeEvent signChangeEvent = new SignChangeEvent(this.getBlock(), player, lines);
 
-        if (!this.nbt.contains(TAG_LOCKED_FOR_EDITING_BY) || !Objects.equals(player.runtimeId(), this.getEditorEntityRuntimeId())) {
+        if (!editor) {
             signChangeEvent.setCancelled();
         }
 
@@ -197,9 +204,14 @@ public class BlockEntitySign extends BlockEntitySpawnable {
 
         if (!signChangeEvent.isCancelled() && player.isOpenSignFront() != null) {
             this.setText(player.isOpenSignFront(), signChangeEvent.getLines());
-            this.setEditorEntityRuntimeId(null);
+            if (editor) {
+                this.setEditorEntityRuntimeId(null);
+            }
             player.setOpenSignFront(null);
             return true;
+        }
+        if (editor) {
+            this.setEditorEntityRuntimeId(null);
         }
         player.setOpenSignFront(null);
         return false;

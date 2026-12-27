@@ -970,6 +970,8 @@ public class LevelDBProvider implements LevelProvider {
         List<IChunk> changedChunks = chunks.stream()
                 .filter(IChunk::hasChanged)
                 .filter(chunk -> chunk.getGenerationState() == ChunkGenerationState.COMPLETE)
+                .filter(chunk -> !(chunk instanceof Chunk concreteChunk)
+                        || (!concreteChunk.isDiscarded() && concreteChunk.isInitiated()))
                 .toList();
 
         if (changedChunks.isEmpty()) {
@@ -984,27 +986,34 @@ public class LevelDBProvider implements LevelProvider {
             Map<IChunk, Long> randomTickVersions = new ConcurrentHashMap<>();
 
             Consumer<IChunk> serializer = chunk -> {
-                BiomeState biomeState = chunk.getBiomeState();
-                if (biomeState.hasStorageChanges()) {
-                    biomeStateVersions.put(chunk, biomeState.getStorageChangeVersion());
+                synchronized (chunk) {
+                    if (chunk instanceof Chunk concreteChunk
+                            && (concreteChunk.isDiscarded() || !concreteChunk.isInitiated())) {
+                        return;
+                    }
+
+                    BiomeState biomeState = chunk.getBiomeState();
+                    if (biomeState.hasStorageChanges()) {
+                        biomeStateVersions.put(chunk, biomeState.getStorageChangeVersion());
+                    }
+
+                    // Clear the dirty flag before serializing so a change made
+                    // mid-save (e.g., taking an item from a chest) re-marks the chunk
+                    // dirty and gets persisted on the next save instead of being lost.
+                    chunk.setChanged(false);
+
+                    var scheduled = chunk.getBlockUpdateScheduler();
+                    if (scheduled.hasStorageChanges()) {
+                        scheduledTickVersions.put(chunk, scheduled.getStorageChangeVersion());
+                    }
+
+                    var random = chunk.getRandomBlockUpdateScheduler();
+                    if (random.hasStorageChanges()) {
+                        randomTickVersions.put(chunk, random.getStorageChangeVersion());
+                    }
+
+                    LevelDBChunkSerializer.INSTANCE.serialize(helper, chunk);
                 }
-
-                // Clear the dirty flag before serializing so a change made
-                // mid-save (e.g. taking an item from a chest) re-marks the chunk
-                // dirty and gets persisted on the next save instead of being lost.
-                chunk.setChanged(false);
-
-                var scheduled = chunk.getBlockUpdateScheduler();
-                if (scheduled.hasStorageChanges()) {
-                    scheduledTickVersions.put(chunk, scheduled.getStorageChangeVersion());
-                }
-
-                var random = chunk.getRandomBlockUpdateScheduler();
-                if (random.hasStorageChanges()) {
-                    randomTickVersions.put(chunk, random.getStorageChangeVersion());
-                }
-
-                LevelDBChunkSerializer.INSTANCE.serialize(helper, chunk);
             };
             if (parallel) {
                 CompletableFuture.runAsync(() -> changedChunks.parallelStream().forEach(serializer),
@@ -1017,8 +1026,14 @@ public class LevelDBProvider implements LevelProvider {
             helper.close();
 
             for (IChunk chunk : changedChunks) {
-                storage.writeChunkActorData(batch, chunk);
-                storage.writeChunkMetaData(batch, chunk);
+                synchronized (chunk) {
+                    if (chunk instanceof Chunk concreteChunk
+                            && (concreteChunk.isDiscarded() || !concreteChunk.isInitiated())) {
+                        continue;
+                    }
+                    storage.writeChunkActorData(batch, chunk);
+                    storage.writeChunkMetaData(batch, chunk);
+                }
             }
 
             storage.writePendingActorDeletions(batch);

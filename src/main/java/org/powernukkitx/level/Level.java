@@ -2732,10 +2732,12 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             }
             updateBlockPacket.setLayer(dataLayer);
             int runtimeId;
+            BlockEntitySpawnable spawnable = null;
             if (b instanceof Block block) {
                 runtimeId = block.getRuntimeId();
-                if (block instanceof BlockEntityHolder<?> holder && holder.getBlockEntity() instanceof BlockEntitySpawnable spawnable) {
-                    packets.add(spawnable.getSpawnPacket());
+                if (block instanceof BlockEntityHolder<?> holder
+                        && holder.getBlockEntity() instanceof BlockEntitySpawnable blockEntitySpawnable) {
+                    spawnable = blockEntitySpawnable;
                 }
             } else if (b instanceof Vector3WithRuntimeId vRid) {
                 if (dataLayer == 0) {
@@ -2752,6 +2754,9 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             }
             updateBlockPacket.setDefinition(new RuntimeBlockDefinition(runtimeId));
             packets.add(updateBlockPacket);
+            if (spawnable != null) {
+                packets.add(spawnable.getSpawnPacket());
+            }
         }
         for (var p : packets) {
             Server.broadcastPacket(target, p);
@@ -5073,6 +5078,12 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                     }
                 }
             } else {
+                Server.getInstance().getScheduler().scheduleDelayedTask(() ->  {
+                    if (target.getLevelBlockEntity() instanceof BlockEntitySpawnable spawnable) {
+                        spawnable.spawnTo(player);
+                    }
+                }, 1);
+
                 return null;
             }
         }
