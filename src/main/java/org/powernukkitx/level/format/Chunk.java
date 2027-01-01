@@ -1652,7 +1652,7 @@ public class Chunk implements IChunk {
     }
 
     @Override
-    public synchronized boolean unload(boolean save, boolean safe) {
+    public boolean unload(boolean save, boolean safe) {
         LevelProvider provider = this.getProvider();
         if (provider == null) {
             return true;
@@ -1668,8 +1668,10 @@ public class Chunk implements IChunk {
             }
         }
 
-        this.available = false;
-        this.discarded = true;
+        synchronized (this) {
+            this.available = false;
+            this.discarded = true;
+        }
         releaseNetworkPayloads();
 
         for (Entity entity : new ArrayList<>(this.getEntities().values())) {

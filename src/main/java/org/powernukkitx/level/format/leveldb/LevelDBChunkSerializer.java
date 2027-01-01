@@ -70,38 +70,33 @@ public class LevelDBChunkSerializer {
     }
 
     public void serialize(WriteBatch writeBatch, IChunk chunk) {
-        synchronized (chunk) {
-            if (chunk instanceof Chunk concreteChunk
-                    && (concreteChunk.isDiscarded() || !concreteChunk.isInitiated())) {
-                return;
-            }
 
-            //Spawning block entities requires call the getSpawnPacket method,
-            //which is easy to call Level#getBlock, which can cause a deadlock,
-            //so handle it without locking
+        //Spawning block entities requires call the getSpawnPacket method,
+        //which is easy to call Level#getBlock, which can cause a deadlock,
+        //so handle it without locking
 
-            serializeTileAndEntity(writeBatch, chunk);
-            chunk.batchProcess(unsafeChunk -> {
-                writeBatch.put(LevelDBKeyUtil.VERSION.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getProvider().getDimensionData()), new byte[]{IChunk.VERSION});
-                writeBatch.put(
-                        LevelDBKeyUtil.CHUNK_FINALIZED_STATE.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getDimensionData()),
-                        Utils.intToLittleEndian(unsafeChunk.getFinalizationState().getStorageValue())
-                );
-                serializeBlock(writeBatch, unsafeChunk);
-                serializeHeightAndBiome(writeBatch, unsafeChunk);
-                serializeBiomeState(writeBatch, unsafeChunk);
-                serializeBlockTicks(writeBatch, unsafeChunk);
-                serializeBorderBlocks(writeBatch, unsafeChunk);
-                serializeAabbVolumes(writeBatch, unsafeChunk);
+        serializeTileAndEntity(writeBatch, chunk);
+        chunk.batchProcess(unsafeChunk -> {
+            writeBatch.put(LevelDBKeyUtil.VERSION.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getProvider().getDimensionData()), new byte[]{IChunk.VERSION});
+            writeBatch.put(
+                    LevelDBKeyUtil.CHUNK_FINALIZED_STATE.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getDimensionData()),
+                    Utils.intToLittleEndian(unsafeChunk.getFinalizationState().getStorageValue())
+            );
+            serializeBlock(writeBatch, unsafeChunk);
+            serializeHeightAndBiome(writeBatch, unsafeChunk);
+            serializeBiomeState(writeBatch, unsafeChunk);
+            serializeBlockTicks(writeBatch, unsafeChunk);
+            serializeBorderBlocks(writeBatch, unsafeChunk);
+            serializeAabbVolumes(writeBatch, unsafeChunk);
 
-                LevelDBMigrationVersionStore.writeRuntimeVersions(unsafeChunk.getExtraData());
+            LevelDBMigrationVersionStore.writeRuntimeVersions(unsafeChunk.getExtraData());
 
-                writeBatch.put(
-                        LevelDBKeyUtil.PNX_EXTRA_DATA.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getDimensionData()),
-                        this.writeBigEndian(unsafeChunk.getExtraData())
-                );
-            });
-        }
+            writeBatch.put(
+                    LevelDBKeyUtil.PNX_EXTRA_DATA.getKey(unsafeChunk.getX(), unsafeChunk.getZ(), unsafeChunk.getDimensionData()),
+                    this.writeBigEndian(unsafeChunk.getExtraData())
+            );
+        });
+
     }
 
     /**
